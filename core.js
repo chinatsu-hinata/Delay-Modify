@@ -62,7 +62,7 @@
       ]
     },
     'maimaiDX/舞萌DX': {
-      a0: true, a1: true, fl: true, frame: 16.6667, // 60fps 一帧；大P正好=1帧、小P=3帧
+      a0: true, a1: true, fl: true,
       tiers: [
         {name:"Critical", role:"center",ms:17}, //大P=16.666ms
         { name: 'Perfect', role: 'center',ms:50},
@@ -281,9 +281,7 @@
       out[name] = {
         a0: a0, a1: a1, tiers: tiers, fl: fl,
         // markup：给用户的说明（「结算里 X 对应 Y」「这个游戏要注意什么」），纯文本、原样显示
-        markup: (entry && !Array.isArray(entry) && typeof entry.markup === 'string') ? entry.markup : '',
-        // frame：一帧多少 ms（可选）。有的话，建议值会取整到帧 —— 街机判定按帧，1ms 的差别没有意义
-        frame: (entry && !Array.isArray(entry) && Number(entry.frame) > 0) ? Number(entry.frame) : 0
+        markup: (entry && !Array.isArray(entry) && typeof entry.markup === 'string') ? entry.markup : ''
       };
     });
 
@@ -310,8 +308,7 @@
       centerCount: tiers.filter(function (t) { return t.role === 'center'; }).length,
       hasDir: tiers.some(function (t) { return t.dir; }),
       fl: !!g.fl,
-      markup: g.markup || '',
-      frame: Number(g.frame) > 0 ? Number(g.frame) : 0
+      markup: g.markup || ''
     };
   }
 

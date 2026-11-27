@@ -40,6 +40,14 @@
 
   function info() { return Core.gameInfo(GAMES, state.game); }
 
+  /* 每局都记了自己属于哪个游戏：切游戏只是换个「当前游戏」看，数据一条都不删 */
+  function gameOf(run) { return run && run.game ? run.game : state.game; }
+
+  /* 当前这款游戏的局（记录表、结论、拟合都只看这一批） */
+  function myRuns() {
+    return state.runs.filter(function (r) { return gameOf(r) === state.game; });
+  }
+
   /* 能当「正中」的档位：角色是 center、而且游戏表里写了判定窗口半宽（ms） */
   function centerList() { return Core.centers(GAMES, state.game); }
 
@@ -71,6 +79,7 @@
       if (data && data.game && GAMES[data.game]) {
         state.game = data.game;
         state.runs = Array.isArray(data.runs) ? data.runs : [];
+        state.runs.forEach(function (r) { if (r && !r.game) r.game = state.game; });
         state.center = typeof data.center === 'string' ? data.center : '';
       }
     } catch (e) { /* 读不出来就当空的 */ }
@@ -208,15 +217,16 @@
   }
 
   function renderRuns() {
+    var list = myRuns();
     runsHead.innerHTML = '<tr><th>#</th><th>延迟</th><th>各档</th><th>早 / 晚</th><th>命中率</th><th></th></tr>';
 
-    if (!state.runs.length) {
+    if (!list.length) {
       runsBody.innerHTML = '<tr><td colspan="6" class="empty">还没有记录。上面填一局的结算数字，点「加入记录」。</td></tr>';
       runsHint.textContent = '';
       return;
     }
 
-    runsBody.innerHTML = state.runs.map(function (run, idx) {
+    runsBody.innerHTML = list.map(function (run, idx) {
       var m = Core.computeMetrics(compat(run), GAMES, 'strict');
       var counts = m.rows.map(function (r) { return r.n; }).join(' / ');
       var fl = (m.fast + m.late) ? (m.fast + ' / ' + m.late) : '—';
@@ -226,24 +236,28 @@
         '<td>' + esc(counts) + '</td>' +
         '<td>' + esc(fl) + '</td>' +
         '<td>' + (m.total ? (m.p * 100).toFixed(1) + '%' : '—') + '</td>' +
-        '<td><button type="button" class="ghost small danger" data-del="' + idx + '">删</button></td>' +
+        '<td><button type="button" class="ghost small danger" data-del="' + state.runs.indexOf(run) + '">删</button></td>' +
         '</tr>';
     }).join('');
 
     var tally = {};
-    state.runs.forEach(function (r) { var v = delayOf(r); tally[v] = (tally[v] || 0) + 1; });
-    var list = Object.keys(tally).map(function (k) { return fmtAxis(k) + '（' + tally[k] + ' 局）'; }).join('、');
-    runsHint.textContent = '共 ' + state.runs.length + ' 局，用了 ' + Object.keys(tally).length + ' 个设置：' + list;
+    list.forEach(function (r) { var v = delayOf(r); tally[v] = (tally[v] || 0) + 1; });
+    var keys = Object.keys(tally).map(function (k) { return fmtAxis(k) + '（' + tally[k] + ' 局）'; }).join('、');
+    runsHint.textContent = '共 ' + list.length + ' 局，用了 ' + Object.keys(tally).length + ' 个设置：' + keys;
   }
 
-  /* 三格计数的点：axis / 正中 c / 早 f / 晚 l（正中取玩家选的那一档） */
+  /* 三格计数的点：axis / 正中 c / 早 f / 晚 l（正中取玩家选的那一档）
+     正中计数夹一下：正常数据里「正中档计数」≈「命中总数 − 早 − 晚」，
+     但有的游戏 Fast/Late 连正中档也一起数 —— 那种情况按后面这个公式退让，别让 c 虚高。 */
   function buildPoints(picked) {
-    return state.runs.map(function (run) {
+    return myRuns().map(function (run) {
       var m = Core.computeMetrics(compat(run), GAMES, 'strict');
       var row = m.rows[picked.index];
+      var tierC = row ? (Number(row.n) || 0) : 0;
+      var restC = Math.max(0, m.hitN - m.fast - m.late);
       return {
         axis: delayOf(run),
-        c: row ? (Number(row.n) || 0) : 0,
+        c: Math.max(0, Math.min(tierC, restC)),
         f: Number(m.fast) || 0,
         l: Number(m.late) || 0
       };
@@ -251,10 +265,11 @@
   }
 
   function meanAxis() {
-    if (!state.runs.length) return 0;
+    var list = myRuns();
+    if (!list.length) return 0;
     var s = 0;
-    state.runs.forEach(function (r) { s += delayOf(r); });
-    return s / state.runs.length;
+    list.forEach(function (r) { s += delayOf(r); });
+    return s / list.length;
   }
 
   /* ---------- 结论 ---------- */
@@ -286,14 +301,14 @@
       return;
     }
 
-    if (!state.runs.length) {
+    if (!myRuns().length) {
       verdictLabel.textContent = '还没有数据';
       verdictValue.textContent = '—';
       verdictSub.textContent = '同一个设置先打 3 局，把数字填进来吧～';
       return;
     }
 
-    var runs = state.runs.map(function (r) {
+    var runs = myRuns().map(function (r) {
       return { game: r.game, a0: 0, a1: delayOf(r), f: r.f, s: r.s, tiers: r.tiers };
     });
     var res = Core.analyzeVote(runs, 'a1', GAMES, 'strict');
@@ -374,7 +389,7 @@
   gameSelect.addEventListener('change', function () {
     state.game = gameSelect.value;
     state.center = '';
-    state.runs = [];
+    // 不清 runs：每局都带着自己的 game，切回来还在
     renderGames(); renderMarkup(); renderCenterPick(); renderTierFields(); renderDirFields(); renderDelayField();
     updateGameHint();
     refresh();
@@ -415,7 +430,8 @@
   $('recalcBtn').addEventListener('click', refresh);
 
   $('clearBtn').addEventListener('click', function () {
-    state.runs = [];
+    // 只清当前这款游戏的记录，别的游戏留着
+    state.runs = state.runs.filter(function (r) { return gameOf(r) !== state.game; });
     refresh();
   });
 
