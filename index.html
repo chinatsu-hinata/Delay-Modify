@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>延迟方向判断器丨Rhythm Game Delay Direction</title>
+<meta name="description" content="看结算里的 Fast / Late 往哪边偏，告诉你判定延迟该往大调还是往小调。纯前端、不联网。">
+<link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <h1>延迟方向判断器 <span class="dot"></span></h1>
+    <p>不拟合、不算最优值，只回答一个问题：<b>该往大调还是往小调</b></p>
+    <p class="sub">同一个设置打 <b>3 局</b>就能看方向</p>
+  </div>
+</header>
+
+<main>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>⓪ 选游戏</h2>
+    </div>
+    <label for="gameSelect">游戏</label>
+    <select id="gameSelect"></select>
+    <p class="hint" id="gameHint"></p>
+    <p class="markup" id="gameMarkup" hidden></p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>① 记一局</h2>
+    </div>
+
+    <form id="runForm" autocomplete="off">
+      <div class="field" id="centerPick" hidden>
+        <label for="centerSelect">正中档 <span class="unit">哪一档算「正中」</span></label>
+        <select id="centerSelect"></select>
+      </div>
+      <div class="grid" id="tierFields"></div>
+      <div class="grid two" id="dirFields" hidden></div>
+      <div class="grid two" id="axisFields"></div>
+
+      <div class="row">
+        <button type="submit" class="primary">加入记录</button>
+      </div>
+
+      <p class="error" id="formError" hidden></p>
+    </form>
+
+    <p class="hint small">每一档填结算上显示的数字。<b>Fast / Late 是重点</b>——命中率看不出早晚，往哪调只能靠这一对数字。延迟那两栏可以填<b>负数</b>，也可以带<b>小数</b>。</p>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>② 结论</h2>
+    </div>
+
+    <div class="verdict">
+      <div class="verdict-main">
+        <span class="label" id="verdictLabel">等数据</span>
+        <strong id="verdictValue">—</strong>
+      </div>
+      <p class="verdict-sub" id="verdictSub">同一个设置先打 3 局，把数字填进来吧～</p>
+    </div>
+
+    <div class="warnings" id="warnings"></div>
+    <div class="reasons" id="reasons"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>③ 记录</h2>
+    </div>
+
+    <p class="meta" id="runsHint"></p>
+
+    <div class="table-scroll">
+      <table class="table runs">
+        <thead id="runsHead"></thead>
+        <tbody id="runsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="row">
+      <button type="button" class="ghost small" id="recalcBtn">重新分析</button>
+      <button type="button" class="ghost small danger" id="clearBtn">清空本游戏</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>④ 怎么测</h2>
+    </div>
+    <ol class="steps">
+      <li>先想清楚这次要调哪一个：<b>听声音打的</b>（音押）就动音频延迟，<b>看画面打的</b>（目押）就动判定延迟 —— 两个填法完全一样。</li>
+      <li>设置<b>别动</b>，打 <b>3 局</b>，把每局的档位数字和 Fast / Late 填进来 —— 同一首歌、不同歌都行。</li>
+      <li>看结论：<b>往大调</b>或<b>往小调</b>，先动 <b>15ms</b> 试试。</li>
+      <li>改完设置记得<b>按确认并回主菜单</b>再进曲目，否则测的还是旧值。</li>
+      <li>调整后再打 3 局，早晚开始<b>一边一半</b>就说明到位了，别追小数点。</li>
+    </ol>
+  </section>
+
+  <section class="panel about">
+    <div class="panel-head">
+      <h2>⑤ 这个工具不做什么</h2>
+    </div>
+    <ul>
+      <li><b>数值只给「知道判定窗口」的游戏</b>：表里写了正中档 ± 多少 ms 的游戏（舞萌、中二、Arcaea…），会用早 / 正中 / 晚三格顺便估一个最优值；没写的只给方向。</li>
+      <li><b>那个数值是试探值</b>：山顶很平，几毫秒的差别常常被一局的状态波动吃掉，所以它后面永远跟着「±几 ms」和「不是结论」。</li>
+      <li><b>不要求同一首歌</b>：方向票只看早晚偏向，换歌也作数；但别一边换歌一边换设置。</li>
+      <li><b>不联网</b>：所有计算都在你的浏览器里，数据存在 localStorage，关掉网页也还在。</li>
+    </ul>
+  </section>
+
+</main>
+
+<footer>
+  <p>请支持日向千夏Chinatsu Hinata谢谢喵 · Made by 小宫Miyako with assist of DeepSeek</p>
+</footer>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
