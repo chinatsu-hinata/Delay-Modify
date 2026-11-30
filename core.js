@@ -17,6 +17,16 @@
  *   role：center 正中 / near 近 / far 远 / miss 漏
  *   dir ：纯标记 —— 这一档的数字里是否包含 fast / late（早 / 晚）。
  *         不产生额外输入框，也不参与换算；玩家只填结算上显示的数字。
+ *   ms  ：这一档的判定边界，从正中算起的半宽（毫秒）。单个数 = ±Xms；
+ *         写成 [早, 晚] 就是不对称窗口。只有「center 档写了 ms」的游戏才给数值。
+ *   fl  ：true = 结算里有 Fast / Late 两栏（能看早晚）。不写按 true 处理；
+ *         写 false 的游戏直接判「用不了」（命中率是偶函数，看不出往哪边调）。
+ *   unit：延迟输入框的单位。不写 = 'ms'，即 1 个单位 = 1 毫秒。三种写法：
+ *           unit: 'ms'                              // 也可写 's' / '毫秒' / '秒'
+ *           unit: { label: '游戏内数值', per: 0 }     // 单位说不清 → 只给方向，不报数值
+ *           unit: { label: '游戏内数值', per: 0.1 }   // 知道换算就填：1 个单位 = 0.1ms
+ *         per 为 0 时 fit3cell 直接放弃算数值，界面文案也会换成「往大调一点」。
+ *   markup：给用户的提示（字符串），选到这个游戏就显示在「⓪ 选游戏」下面。
  *
  *   老格式仍然能读：[[支持音频, 支持判定], ["Perfect", "Good", "Bad", "Miss"]]
  *   会按「第一个 = 正中、最后一个 = 漏、中间 = 近」自动补 role。
@@ -54,6 +64,8 @@
     },
     'CHUNITHM/中二节奏': {
       a0: true, a1: true, fl: true,
+      // 判定调整的单位说不清（不是直接写 ms）→ per:0 时只给方向、不报数值
+      unit: { label: '游戏内数值', per: 0 },
       tiers: [
         {name:"Justice Critical", role:"center",ms:33},
         { name: 'JUSTICE', role: 'center',ms:67}, 
@@ -63,6 +75,8 @@
     },
     'maimaiDX/舞萌DX': {
       a0: true, a1: true, fl: true,
+      // 判定延迟的单位说不清（填的是游戏里显示的那个数）→ per:0 时只给方向、不报数值
+      unit: { label: '游戏内数值', per: 0 },
       tiers: [
         {name:"Critical", role:"center",ms:17}, //大P=16.666ms
         { name: 'Perfect', role: 'center',ms:50},
@@ -82,6 +96,8 @@
     },
     "Project SEKAI/世界计划":{
       a0:false,a1:true,fl:true,
+      // 判定调整的单位说不清 → per:0 时只给方向、不报数值
+      unit: { label: '游戏内数值', per: 0 },
       tiers:[
         { name: 'Perfect', role: 'center',ms:42},
         { name: 'Great', role: 'near',ms:84},
@@ -281,7 +297,9 @@
       out[name] = {
         a0: a0, a1: a1, tiers: tiers, fl: fl,
         // markup：给用户的说明（「结算里 X 对应 Y」「这个游戏要注意什么」），纯文本、原样显示
-        markup: (entry && !Array.isArray(entry) && typeof entry.markup === 'string') ? entry.markup : ''
+        markup: (entry && !Array.isArray(entry) && typeof entry.markup === 'string') ? entry.markup : '',
+        // unit：延迟设置的单位。per = 1 个「游戏内单位」等于多少毫秒；per=0 表示说不清 → 只给方向
+        unit: parseUnit(entry && !Array.isArray(entry) ? entry.unit : null)
       };
     });
 
@@ -290,9 +308,31 @@
 
   function gameNames(games) { return Object.keys(games || {}); }
 
+  // 延迟设置的单位：默认毫秒。per = 1 个「游戏内单位」等于多少毫秒；per=0 表示说不清（那就只给方向）
+  var UNIT_ALIAS = {
+    ms: { label: 'ms', per: 1 }, '毫秒': { label: 'ms', per: 1 },
+    s: { label: 's', per: 1000 }, '秒': { label: 's', per: 1000 }
+  };
+
+  function parseUnit(u) {
+    if (!u) return { label: 'ms', per: 1 };
+    if (typeof u === 'string') {
+      var hit = UNIT_ALIAS[u.trim()];
+      if (hit) return { label: hit.label, per: hit.per };
+      return { label: u.trim() || '游戏内数值', per: 0 };
+    }
+    if (typeof u === 'object') {
+      var label = (typeof u.label === 'string' && u.label) ? u.label : '游戏内数值';
+      var per = Number(u.per !== undefined ? u.per : u.msPer);
+      if (!isFinite(per) || per < 0) per = 0;
+      return { label: label, per: per };
+    }
+    return { label: 'ms', per: 1 };
+  }
+
   function gameInfo(games, game) {
     var g = games && games[game];
-    if (!g) return { a0: false, a1: false, tiers: [], centerCount: 0, hasDir: false, fl: false };
+    if (!g) return { a0: false, a1: false, tiers: [], centerCount: 0, hasDir: false, fl: false, unit: parseUnit(null) };
 
     var tiers = g.tiers.map(function (t) {
       return {
@@ -308,7 +348,8 @@
       centerCount: tiers.filter(function (t) { return t.role === 'center'; }).length,
       hasDir: tiers.some(function (t) { return t.dir; }),
       fl: !!g.fl,
-      markup: g.markup || ''
+      markup: g.markup || '',
+      unit: g.unit || parseUnit(null)
     };
   }
 
@@ -486,6 +527,7 @@
 
     var votes = early + late;
     var dir = null;
+    // 3 票才给方向：2 局全同向有一半概率只是运气，p 值最大也只有 0.5
     if (votes >= 3 && early !== late) dir = late > early ? 'late' : 'early';
     var p = dir ? binomTwoSided(votes, Math.max(early, late)) : 1;
 
@@ -526,12 +568,14 @@
   }
 
   /*
-   * fit3cell(points, winMs)
-   *   points: [{ axis, c, f, l }]  axis = 这一局用的延迟；c=正中计数、f=Fast、l=Late
+   * fit3cell(points, winMs, perUnit)
+   *   points: [{ axis, c, f, l }]  axis = 这一局用的延迟（游戏内单位）
    *   winMs : 正中档的半宽（ms），来自游戏表；换了「正中」档就往里传别的数
+   *   perUnit: 1 个游戏内单位 = 多少 ms（来自游戏表的 unit.per）；不传就按数值大小猜
+   *            perUnit = 0（不知道单位）→ 直接返回 null：算不出 ms 就不该硬报数值
    * 返回 { mu, sigma, se, chi2, df, phi, ok, ... }，mu/se 用 axis 的单位，sigma 用 ms
    */
-  function fit3cell(points, winMs) {
+  function fit3cell(points, winMs, perUnit) {
     if (!(Number(winMs) > 0)) return null;
     var data = (points || []).filter(function (p) {
       return p && ((Number(p.c) || 0) + (Number(p.f) || 0) + (Number(p.l) || 0)) > 0;
@@ -541,7 +585,10 @@
     data.forEach(function (p) { axisSeen[p.axis] = 1; });
     if (Object.keys(axisSeen).length < 2) return null;
 
-    var k = axisUnit(data);
+    var k = (perUnit === undefined || perUnit === null) ? axisUnit(data) : (Number(perUnit) || 0);
+    if (!(k > 0)) return null;          // 单位不认识的游戏：只给方向
+    // 表里标的是 ms，但玩家填进来的数全是 |x| ≤ 1.5（明显是秒）→ 按秒算，别把 0.085 当成 0.085ms
+    if (k === 1) k = axisUnit(data);
     var W = Number(winMs) * k;
 
     var lo = Infinity, hi = -Infinity;

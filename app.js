@@ -40,6 +40,18 @@
 
   function info() { return Core.gameInfo(GAMES, state.game); }
 
+  /* 这款游戏的延迟单位：{ label, per }。per = 1 个单位等于多少 ms，0 表示说不清 */
+  function unitOf() {
+    var u = info().unit;
+    return u && typeof u === 'object' ? u : { label: 'ms', per: 1 };
+  }
+
+  /* 方向卡里的步长固定是 15ms；显示时换成这款游戏自己的单位（单位是「秒」就写 0.015） */
+  function unitAmount(ms, per) {
+    if (!(per > 0) || per === 1) return String(Math.round(ms * 10) / 10);
+    return String(Math.round((ms / per) * 1000) / 1000);
+  }
+
   /* 每局都记了自己属于哪个游戏：切游戏只是换个「当前游戏」看，数据一条都不删 */
   function gameOf(run) { return run && run.game ? run.game : state.game; }
 
@@ -153,7 +165,10 @@
   }
 
   function renderDelayField() {
-    axisFields.innerHTML = field('fDelay', '这一局用的延迟', '当前设置，可填负数/小数', '', { min: null, step: 'any', inputmode: 'decimal' });
+    var u = unitOf();
+    axisFields.innerHTML = field('fDelay', '这一局用的延迟',
+      '当前设置，单位：' + u.label + '（可填负数/小数）', '',
+      { min: null, step: 'any', inputmode: 'decimal' });
   }
 
   function updateGameHint() {
@@ -290,6 +305,7 @@
     }
 
     var g = info();
+    var unit = unitOf();
 
     // ① 结算里没有 Fast / Late：只剩命中率（偶函数），判断不了方向
     //    放在「有没有数据」前面：一选到这个游戏就该知道用不了，别让用户白打
@@ -314,9 +330,10 @@
     var res = Core.analyzeVote(runs, 'a1', GAMES, 'strict');
     var v = res.vote;
 
-    // ② 有判定窗口 → 用三格计数顺便估个数
+    // ② 有判定窗口 → 用三格计数顺便估个数（单位说不清的游戏就不算：per 传 0 会返回 null）
     var picked = pickCenter();
-    var fit = picked ? Core.fit3cell(buildPoints(picked), picked.w) : null;
+    var fit = picked ? Core.fit3cell(buildPoints(picked), picked.w, unit.per) : null;
+    var noUnit = !!picked && !(unit.per > 0);
 
     if (fit && fit.ok) {
       var seMs = Math.max(1, Math.round(fit.se));
@@ -349,7 +366,8 @@
       verdictSub.textContent = '再打 ' + res.need + ' 局就够了（设置别动）。';
       if (v && v.noCount) warn('有 ' + v.noCount + ' 局没填 Fast / Late —— 命中率看不出早晚，往哪调只能靠这两栏。');
       if (v && v.unclear) note('有 ' + v.unclear + ' 局早晚几乎持平，没投票。');
-      if (!picked) note('这个游戏在表里没有判定窗口，只给方向，不给数值。');
+      if (noUnit) note('这个游戏的延迟单位表里不知道（1 个单位等于多少 ms 没写）—— 只给方向，不给数值。');
+    else if (!picked) note('这个游戏在表里没有判定窗口，只给方向，不给数值。');
       return;
     }
 
@@ -362,16 +380,25 @@
     }
 
     var isLate = v.dir === 'late';
+    var side = isLate ? '大' : '小';
+    var when = '你打' + (isLate ? '晚' : '早') + '啦';
     verdictLabel.textContent = '建议';
-    verdictValue.textContent = '往' + (isLate ? '大' : '小') + '调 ' + v.step;
-    verdictSub.textContent = '你打' + (isLate ? '晚' : '早') + '啦 → 延迟往' + (isLate ? '大' : '小') +
-      '调 ' + v.step + ' 试试（试探值，不是结论）';
+    if (unit.per > 0) {
+      var stepText = unitAmount(v.step, unit.per);
+      verdictValue.textContent = '往' + side + '调 ' + stepText;
+      verdictSub.textContent = when + ' → 延迟往' + side + '调 ' + stepText + ' 试试（试探值，不是结论）';
+    } else {
+      // 单位说不清的游戏：给方向，但不给「15」这种数字（那个数是 ms）
+      verdictValue.textContent = '往' + side + '调一点';
+      verdictSub.textContent = when + ' → 延迟往' + side + '调一点试试（试探值，不是结论）';
+    }
 
     if (v.votes < 5) note('局数还少，先当方向。');
     else if (v.p > 0.1) note('早晚差得还不多，先当方向。');
 
     if (v.unclear) note('有 ' + v.unclear + ' 局早晚几乎持平，没投票。');
-    if (!picked) note('这个游戏在表里没有判定窗口，只给方向，不给数值。');
+    if (noUnit) note('这个游戏的延迟单位表里不知道（1 个单位等于多少 ms 没写）—— 只给方向，不给数值。');
+    else if (!picked) note('这个游戏在表里没有判定窗口，只给方向，不给数值。');
     if (res.bestHit && Math.abs(res.bestHit.axis - v.axis) > 1e-9) {
       note('参考：命中率最高的设置是 ' + esc(fmtAxis(res.bestHit.axis)) + '（' +
         (res.bestHit.mean * 100).toFixed(1) + '%），和这组不是同一个值。');
