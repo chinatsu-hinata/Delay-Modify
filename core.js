@@ -573,7 +573,8 @@
    *   winMs : 正中档的半宽（ms），来自游戏表；换了「正中」档就往里传别的数
    *   perUnit: 1 个游戏内单位 = 多少 ms（来自游戏表的 unit.per）；不传就按数值大小猜
    *            perUnit = 0（不知道单位）→ 直接返回 null：算不出 ms 就不该硬报数值
-   * 返回 { mu, sigma, se, chi2, df, phi, ok, ... }，mu/se 用 axis 的单位，sigma 用 ms
+   * 返回 { mu, sigma, se, chi2, df, phi, ok, ... }，mu 用 axis 的单位，sigma/se 用 ms
+   *   se 是 mu 的标准误 —— 换成 ms 交出去，免得调用方自己换算时漏乘 unit.per
    */
   function fit3cell(points, winMs, perUnit) {
     if (!(Number(winMs) > 0)) return null;
@@ -585,11 +586,15 @@
     data.forEach(function (p) { axisSeen[p.axis] = 1; });
     if (Object.keys(axisSeen).length < 2) return null;
 
-    var k = (perUnit === undefined || perUnit === null) ? axisUnit(data) : (Number(perUnit) || 0);
-    if (!(k > 0)) return null;          // 单位不认识的游戏：只给方向
+    // u = 1 个游戏内单位等于多少 ms。窗口和 σ 都要在同一套单位里，
+    // 所以 axis 单位的 1 个单位要除 u 才回到「多少 ms」。
+    var u = (perUnit === undefined || perUnit === null)
+      ? (axisUnit(data) === 0.001 ? 1000 : 1)
+      : (Number(perUnit) || 0);
+    if (!(u > 0)) return null;          // 单位不认识的游戏：只给方向
     // 表里标的是 ms，但玩家填进来的数全是 |x| ≤ 1.5（明显是秒）→ 按秒算，别把 0.085 当成 0.085ms
-    if (k === 1) k = axisUnit(data);
-    var W = Number(winMs) * k;
+    if (u === 1 && axisUnit(data) === 0.001) u = 1000;
+    var W = Number(winMs) / u;
 
     var lo = Infinity, hi = -Infinity;
     data.forEach(function (p) {
@@ -676,13 +681,14 @@
     });
     var df = Math.max(1, cells - 2);
     var phi = chi2 / df;
-    var sigmaMs = best.s / k;
-    var se = (isFinite(seMu) ? seMu : NaN) * Math.sqrt(Math.max(1, phi));
+    // best.s 是 axis 单位（可能是秒），乘回去才是 ms
+    var sigmaMs = best.s * u;
+    var seMs = (isFinite(seMu) ? seMu : NaN) * Math.sqrt(Math.max(1, phi)) * u;
 
     return {
       mu: best.mu,
       sigma: sigmaMs,
-      se: se,
+      se: seMs,
       chi2: chi2,
       df: df,
       phi: phi,

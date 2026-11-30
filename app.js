@@ -336,10 +336,12 @@
     var noUnit = !!picked && !(unit.per > 0);
 
     if (fit && fit.ok) {
-      var seMs = Math.max(1, Math.round(fit.se));
+      var seMs = isFinite(fit.se) ? Math.max(1, Math.round(fit.se)) : 0;
       verdictLabel.textContent = '建议';
       verdictValue.textContent = fmtAxis(fit.mu);
-      verdictSub.textContent = '大约是最优值，误差 ±' + seMs + 'ms 左右（试探值，不是结论）';
+      verdictSub.textContent = seMs
+        ? ('大约是最优值，误差 ±' + seMs + 'ms 左右（试探值，不是结论）')
+        : '大约是最优值（试探值，不是结论）';
       note('你的抖动 <b>σ ≈ ' + Math.round(fit.sigma) + 'ms</b>（按「' + esc(picked.name) +
         '」窗口 ±' + picked.w + 'ms 和早/正中/晚三格一起估的）。');
       note('想更准就<b>隔天复测</b>：σ 是人的手，练不出来多少；多打几局只压得过一点点抖动。');
@@ -367,7 +369,7 @@
       if (v && v.noCount) warn('有 ' + v.noCount + ' 局没填 Fast / Late —— 命中率看不出早晚，往哪调只能靠这两栏。');
       if (v && v.unclear) note('有 ' + v.unclear + ' 局早晚几乎持平，没投票。');
       if (noUnit) note('这个游戏的延迟单位表里不知道（1 个单位等于多少 ms 没写）—— 只给方向，不给数值。');
-    else if (!picked) note('这个游戏在表里没有判定窗口，只给方向，不给数值。');
+      else if (!picked) note('这个游戏在表里没有判定窗口，只给方向，不给数值。');
       return;
     }
 
@@ -431,6 +433,12 @@
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     formError.hidden = true;
+    var delayEl = $('fDelay');
+    if (delayEl && String(delayEl.value).trim() === '') {
+      formError.textContent = '这一局用的延迟没填 —— 留空会按 0 记，几局全挤在 0 上就算不出东西了。';
+      formError.hidden = false;
+      return;
+    }
     var run = readForm();
     var m = Core.computeMetrics(compat(run), GAMES, 'strict');
     if (!m.total) {
@@ -457,6 +465,7 @@
   $('recalcBtn').addEventListener('click', refresh);
 
   $('clearBtn').addEventListener('click', function () {
+    if (!confirm('确定清空这款游戏的所有记录吗？清掉就找不回来了（别的游戏不受影响）。')) return;
     // 只清当前这款游戏的记录，别的游戏留着
     state.runs = state.runs.filter(function (r) { return gameOf(r) !== state.game; });
     refresh();
